@@ -1,42 +1,34 @@
 ---
 name: clone-patch-prefab
-description: Author Scene Graph entity prefabs programmatically by cloning a working template and byte-patching mesh references - the only write path that persists in UEFN 41.10.
+description: Create Scene Graph prefabs from a working template and check that each copy uses the intended mesh.
 ---
 
-# Clone-and-patch prefab authoring
+# One prefab per mesh
 
-Use when the user wants N entity prefabs wired to N meshes (product packs,
-collectibles, etc.). Direct creation APIs silently fail for prefabs in 41.10.
+In UEFN 41.10 a prefab could appear in the editor and disappear after a reload. This workflow starts with a saved template that already works.
 
-## Preconditions
+## Prepare the template
 
-1. ONE hand-wired working template exists (user creates the first entity in
-   the editor: Add component → mesh_component → pick the mesh). Everything
-   else is cloned from it.
-2. All target mesh names are byte-patch safe: same length as the template's
-   mesh name, and any trailing digit run starts with '0' (`item_001`…`item_099`,
-   `item0100`… - NOT `item_100`). Rename meshes FIRST if needed (after
-   checking Verse references).
-3. A Verse build has run since any mesh renames (wrapper classes regenerate
-   on build only).
+Have the developer create one entity, add a `mesh_component`, select the mesh and save. Check that the mesh survives a reload.
 
-## Procedure
+Both mesh names must be nonempty ASCII strings of equal byte length. The validator accepts `item_001` and `item_099`. It rejects `item_100` because Unreal can store the numeric suffix separately. Check Verse references before renaming a mesh and rebuild Verse after any rename.
 
-For each target entity, call `clone_and_patch_asset`:
+## Try one copy
 
-- `template_path`: the working template prefab (e.g. `/Proj/Entities/ItemA`)
-- `dest_path`: the new prefab path
-- `string_swaps`: `{ "<template_mesh_name>": "<target_mesh_name>" }` - one
-  equal-length swap covers all (typically 4) internal reference strings.
+Example arguments for `clone_and_patch_asset` with a new destination path follow.
 
-Pace at one call per request with ~300ms between; verify a pilot (ask the
-user to open the first clone and confirm the mesh shows) before running the
-full batch. Expect ~7-16s per asset (Blueprint compile on save dominates).
+```json
+{
+  "template_path": "/Proj/Entities/ItemA",
+  "dest_path": "/Proj/Entities/ItemB",
+  "string_swaps": {"item_001": "item_002"}
+}
+```
 
-## Verification
+One swap replaces every matching reference in the copy. The original template typically had four. Check `occurrences_patched` and `warnings` even when `created` is true. A count of zero means the old name was never found. Stop and check the template before continuing. If a write fails, check `orphaned_asset` for a copy left on disk before retrying.
 
-- `list_assets` on the destination folder for presence.
-- Byte-level: the destination .uasset must contain the target mesh name and
-  zero occurrences of the template mesh name.
-- Editor visual check by the user on a sample (components silently dropping
-  = FName digit-split violation; re-check name safety).
+## Confirm the result
+
+- Check the destination folder with `list_assets`. Verify that the saved file contains the new mesh name and no remaining copies of the old one.
+- Ask the developer to open the first clone and confirm the mesh is visible. If a component is missing, check both numeric suffixes and the last Verse build.
+- Once confirmed, run one call per request with about 300 ms between calls. Saving and compiling took roughly 7–16 seconds per prefab. Repeat the file checks for each copy and inspect a sample in the editor.
