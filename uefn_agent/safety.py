@@ -1,9 +1,4 @@
-"""Pre-flight validators for asset operations.
-
-These encode failure modes discovered empirically in UEFN 41.10. Every rule
-here corresponds to a real incident that silently corrupted assets or broke a
-Verse build.
-"""
+"""Check asset names and Verse references before patching a UEFN package."""
 
 from __future__ import annotations
 
@@ -16,14 +11,10 @@ class SafetyViolation(ValueError):
 
 
 def check_patch_lengths(old: str, new: str) -> None:
-    """Byte-patching .uasset string references only works with EQUAL-length
-    ASCII strings.
+    """Require nonempty ASCII names of the same byte length.
 
-    The uasset format stores serialized string lengths; replacing a name with
-    one of a different byte length shifts every offset after it and corrupts
-    the package. Non-ASCII names are rejected outright: they may serialize as
-    UTF-16 in the name table, where an ASCII-level patch is meaningless.
-    """
+    A longer or shorter replacement shifts offsets in the package.
+    Non-ASCII names may use UTF-16, which this patcher cannot handle."""
     for label, s in (("old", old), ("new", new)):
         if not s:
             raise SafetyViolation(f"Byte-patch {label} string must not be empty.")
@@ -44,15 +35,11 @@ def check_patch_lengths(old: str, new: str) -> None:
 
 
 def check_fname_digit_split(name: str, role: str = "target") -> None:
-    """Reject patch names that Unreal's FName system will mangle.
+    """Reject numeric suffixes that Unreal may store separately from the name.
 
-    FNames with a trailing digit run WITHOUT a leading zero (e.g. 'first_100')
-    serialize as base+number, not as a literal string. A byte-patched literal
-    'first_100' therefore creates a DIFFERENT FName than the editor would, and
-    components referencing it are silently dropped on load. Names whose digit
-    run starts with '0' ('first_099', 'first0100', 'gltf_0001') or that don't
-    end in digits serialize literally and are safe.
-    """
+    For example, first_100 may be stored as a base name and a number.
+    A literal byte search can miss it, or a patched reference can fail to
+    load. This check allows zero-prefixed suffixes such as first_099."""
     m = re.search(r"(\d+)$", name)
     if m and not m.group(1).startswith("0"):
         detail = (
@@ -71,11 +58,9 @@ def check_fname_digit_split(name: str, role: str = "target") -> None:
 
 
 def find_verse_references(content_dir: str | Path, name: str) -> list[str]:
-    """Find .verse files that reference `name` (asset classes are exposed to
-    Verse by name - renaming the asset breaks these at the next build).
+    """Find whole-word matches in readable Verse files.
 
-    Returns 'relative\\path.verse:lineno: line' strings.
-    """
+    Return the relative path, line number and a short excerpt for each hit."""
     root = Path(content_dir)
     if not root.is_dir() or not name.strip():
         return []
@@ -93,9 +78,7 @@ def find_verse_references(content_dir: str | Path, name: str) -> list[str]:
 
 
 def validate_patch(old: str, new: str, content_dir: str | Path | None = None) -> list[str]:
-    """Run all byte-patch validators. Raises SafetyViolation on hard failures;
-    returns non-fatal warnings (e.g. Verse files that reference the old name).
-    """
+    """Raise SafetyViolation for unsafe swaps and return warnings for Verse references."""
     check_patch_lengths(old, new)
     check_fname_digit_split(new, role="target")
     check_fname_digit_split(old, role="source")
