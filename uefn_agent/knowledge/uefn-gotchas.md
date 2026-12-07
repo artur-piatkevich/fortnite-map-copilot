@@ -1,100 +1,61 @@
-# UEFN automation ground rules
+# UEFN 41.10 development notes
 
-Empirically established on UEFN 41.10. Every rule below corresponds to a real
-incident (corrupted assets, broken Verse builds, or an editor crash).
+These notes cover the editor and Python 3.11 setup used for this project. Recheck version-specific behavior after an update.
 
-## The environment
+## When an editor command times out
 
-- UEFN's embedded Python (3.11) is **editor-time only** - gameplay logic must
-  stay in Verse. Only touch UI-exposed properties and content-browser-visible
-  content, or island publish validation fails.
-- There is no programmatic Verse build or play-test trigger in the Python
-  surface. After writing Verse, the USER must build (Ctrl+Shift+B) and report
-  errors back. Plan for this handoff.
-- The Verse API digests (`Fortnite.digest.verse`, `Verse.digest.verse`,
-  `UnrealEngine.digest.verse`) are the authoritative record of what exists in
-  the user's build. The API changes between Fortnite releases - search the
-  digests (search_digest tool), never trust memory.
+A timeout means the client stopped waiting. The listener can still finish the command. Retrying a duplicate operation at this point can leave two copies of the same prop.
 
-## Pacing and crash safety
+1. Wait for the queue to drain with `uefn_wait_for_idle`.
+2. Check the level and the files on disk for the expected change.
+3. Repeat only the work that is still missing.
 
-- ONE heavy editor op (asset duplicate / save / Blueprint compile, ~3-8s
-  each) per command. Stacking 12 in one call blew the command timeout, and a
-  backlog of queued mega-commands **crashed the editor**.
-- Commands queued in the listener KEEP EXECUTING after a client-side timeout.
-  Never blind-retry a mutating command - wait for idle, then re-inventory
-  actual state (on disk / in editor) before acting.
-- Actor duplication is cheap (~0.1s, no save); asset saves are expensive.
-  Batch level edits freely, save once at the end.
+A duplicate asset, save or Blueprint compile took roughly 3–8 seconds in this project. A batch of 12 exceeded the timeout, and the queued work eventually crashed the editor. Keep each heavy operation in its own command. Duplicating a level actor took about 0.1 seconds, so several level edits can share a single save at the end.
 
-## Asset identity
+## Verse builds and editor limits
 
-- **Numbering never survives an import.** Re-imported mesh packs shuffle
-  order, and material names repeat across packs on different products.
-  Identify meshes by exporting their diffuse texture to PNG and READING the
-  label (vision), then build the mapping. Do this every time.
-- **Verse references assets by name.** Grep all `.verse` files for an asset's
-  name before renaming it (check_verse_references tool) - a rename silently
-  breaks the next Verse build (56 errors from one batch rename).
-- **Wrapper regen lag:** renaming an asset does not regenerate its
-  `_Verse/Assets` wrapper class in-session; that happens on the next Verse
-  build or editor restart. Prefabs referencing the renamed asset look empty
-  until then, then heal. Don't diagnose emptiness as corruption too early.
+Python handles editor work. Gameplay runs in Verse. For publishable changes, stick to properties exposed in the UI and assets visible in the Content Browser.
 
-## Binary asset authoring (Scene Graph prefabs)
+Use `search_digest` to check the installed build’s API. The relevant files are `Fortnite.digest.verse`, `Verse.digest.verse` and `UnrealEngine.digest.verse`.
 
-- In 41.10 the creation APIs are broken for entity prefabs:
-  `create_prefab_from_entities` returns an instance but persists NOTHING;
-  `create_asset_component_from_asset_path` returns None; prefab content lives
-  in CDO properties Python can't touch ("protected").
-- The only reliable programmatic write path is **clone-and-patch**: duplicate
-  a working template asset, save, byte-patch name references on disk
-  (equal-length ASCII swaps only), reload the package. The editor does not
-  verify name hashes on load. A "failed to find replacement object" warning
-  on reload is expected and harmless.
-- **FName digit-split trap:** a name with a trailing digit run that lacks a
-  leading zero (`first_100`) is serialized as base+number, not a literal
-  string - a byte-patched literal creates a DIFFERENT name and the loader
-  silently drops components. Only patch to names whose trailing digit run
-  starts with '0' (`first_099`, `first0100`, `item_0001`) or that don't end
-  in digits.
-- `delete_asset` can return True while the file survives (asset registry
-  re-adds it), making a later rename into that path fail. Prefer approaches
-  that don't need delete+rename (e.g. in-place geometry transplant).
-- In-place mesh geometry swap: `StaticMeshEditorSubsystem.
-  set_lod_from_static_mesh(old, 0, new, 0, True)` keeps path/name so all
-  references update automatically - but it APPENDS the source's material as
-  a new slot and routes sections to it. Always follow with: repoint slot 0's
-  material, remap sections to slot 0, truncate `static_materials` to one
-  slot, save.
+This setup can’t start a Verse build or playtest from Python. After changing Verse, ask the developer to build with Ctrl+Shift+B and share any errors. A new `creative_device` also needs to be placed in the level before it runs.
 
-## Level actors and Verse tags
+## Missing meshes after a rename
 
-- `VerseTagMarkupComponent` is an INSTANCE-ADDED component: freshly spawned
-  actors don't have it. To place taggable props, DUPLICATE an existing tagged
-  actor (`duplicate_actor(src, None, offset)` - 2nd arg is a World, not an
-  offset vector... the 3rd is the offset) and rewrite its tags.
-- Tag classes generate at `<mount>/_Verse.<tag_name>` after a Verse build.
-- An empty tag array clears the tag (useful for reusing one prop BP for both
-  tagged markers and untagged visuals).
+One batch rename caused 56 Verse build errors. Run `check_verse_references` before each rename and review the matches in the project’s `.verse` files.
 
-## File locks
+A prefab can look empty while the generated class under `_Verse/Assets` still has the old name. Rebuild Verse or restart the editor to refresh the wrapper before diagnosing a broken asset.
 
-- After an editor (re)start, the editor holds file handles on every loaded
-  package - external writes fail "in use by another process". Release with
-  `unreal.EditorLoadingAndSavingUtils.unload_packages(pkgs)`
-  (`PackageTools.unload_packages` does NOT exist in this build). Unloaded
-  packages lazily reload from patched disk.
-- `reload_packages` also restores an asset clobbered in memory from its
-  intact disk copy - the recovery move if an experiment trashes an open
-  asset that was never saved.
+For reimports, export each diffuse texture as a PNG and read its label. Import order can change and unrelated products can share material names. Match the old and new meshes by label every time.
 
-## Working with the user
+## Scene Graph prefabs
 
-- When the user gives an explicit step-by-step procedure, follow it exactly
-  or ASK before substituting an equivalent - never silently swap in a
-  "better" approach.
-- New `creative_device` classes only run after the user drags the device
-  into the level; remind them of the placement step.
-- Surface architecture forks (e.g. Scene Graph entities vs. classic props)
-  to the user before committing to one.
+In 41.10, `create_prefab_from_entities` returned an instance that didn’t persist. `create_asset_component_from_asset_path` returned `None`, and Python couldn’t write the protected class default object properties.
+
+The working approach was to duplicate a known-good template, save the copy, replace the mesh references on disk through the asset tool and reload the package. The editor didn’t check name hashes on load in this build. A “failed to find replacement object” warning occurred even on working clones. Check the actual mesh and components after reload.
+
+Both names must be nonempty ASCII strings with the same byte length. Unreal can store `first_100` as a base name and a number. A literal replacement can then fail to match or leave a component missing. Use names without a numeric suffix or with a leading zero in the suffix, such as `first_099`, `first0100` or `item_0001`.
+
+## Keeping the original mesh path
+
+The asset registry can bring a file back even when `delete_asset` returns true. Check the destination before relying on a delete followed by a rename.
+
+If the goal is to keep existing references, `StaticMeshEditorSubsystem.set_lod_from_static_mesh(old, 0, new, 0, True)` can replace geometry at the old path. Confirm that approach first if the request was to switch to the new assets.
+
+The swap appends a material slot and points sections at it. For a single-material mesh, set the intended material on slot 0, route all sections to that slot, trim `static_materials` to one entry and save.
+
+## Props without Verse tags
+
+A freshly spawned prop can lack `VerseTagMarkupComponent` because it was added to the original instance. Duplicate a tagged prop with `duplicate_actor(src, None, offset)`. The second argument is the world and the third is the offset. Then set the clone’s tags. An empty array clears them for decorative copies.
+
+After a Verse build, tag classes are available at `<mount>/_Verse.<tag_name>`.
+
+## Locked packages and unsaved changes
+
+After startup, loaded packages can block external writes. Use `unreal.EditorLoadingAndSavingUtils.unload_packages(pkgs)` to release the handles. This build lacks `PackageTools.unload_packages`. The editor reloads the packages from disk when needed.
+
+If an experiment damaged only the in-memory copy, `reload_packages` can restore the last saved version. Confirm that discarding unsaved edits is intended first.
+
+## Decisions to confirm
+
+Follow any procedure the developer supplied. Ask before substituting another method or choosing between designs such as Scene Graph entities and classic props. Verify one example together before a batch.
