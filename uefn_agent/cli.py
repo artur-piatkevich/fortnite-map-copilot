@@ -200,6 +200,7 @@ def build_options(args: argparse.Namespace) -> ClaudeAgentOptions:
         },
         permission_mode="acceptEdits",
         cwd=str(project),
+        # Project settings can grant tool permissions, so loading them requires an explicit opt-in.
         setting_sources=["project"] if args.use_project_settings else [],
         model=args.model,
         max_turns=args.max_turns,
