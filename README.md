@@ -1,8 +1,10 @@
 # fortnite-map-copilot
 
-An AI copilot for building Fortnite maps. It works with UEFN, the editor Fortnite maps are made in, writes Verse code and does editor work directly, such as placing props, tagging them for Verse, wiring meshes to entity prefabs, exporting textures for visual identification and searching the project's Verse API digests.
+One of my Fortnite projects was a store with 87 shelf bays and 128 products. Every product needed the right mesh, and the props needed tags so my Verse code could find them. The copilot can check those tags in one request.
 
-I built it around methods I had already used on a real project, a store with 87 shelf bays and 128 product entities, plus a full mesh-pack migration. It is about 2,390 lines of Python across 8 files (version 0.1.0, July 2026). The Python package and the command keep their original name, `uefn-agent`.
+This Python copilot connects Claude to Unreal Editor for Fortnite (UEFN). For example, I can ask it to list the tags on every shelf whose name starts with `Bay_`. It can also duplicate props, update tags and check which Verse files refer to an asset before a rename. The package and command are both called `uefn-agent`.
+
+The editor connection uses [KirChuvakov’s uefn-mcp-server](https://github.com/KirChuvakov/uefn-mcp-server) under the [MIT license](LICENSE). See the [listener notes](uefn_agent/listener/README.md) for the files involved and the timeout change.
 
 ## Architecture
 
