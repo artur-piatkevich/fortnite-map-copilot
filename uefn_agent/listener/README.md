@@ -11,9 +11,10 @@ for you:
 - `init_unreal.py` - auto-starts the listener whenever the project opens
   (UEFN's Python plugin runs this file automatically).
 
-Provenance: `uefn_listener.py` derives from KirChuvakov's uefn-mcp-server
-(MIT license), audited line-by-line before adoption, with modifications:
-`HTTP_TIMEOUT_SEC` raised 30→180 for long-running editor operations.
+The listener in `uefn_listener.py` and part of the startup code in
+`init_unreal.py` come from [KirChuvakov’s uefn-mcp-server](https://github.com/KirChuvakov/uefn-mcp-server)
+([MIT license](../../LICENSE), copyright 2025 KirChuvakov). This version raises
+`HTTP_TIMEOUT_SEC` from 30 to 180 seconds for longer editor operations.
 
 Requirements: UEFN 40.00+ with **Python Editor Scripting** enabled in
 Project Settings. Reopen the project after installing; the Output Log shows
