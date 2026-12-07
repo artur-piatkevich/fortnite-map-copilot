@@ -64,6 +64,7 @@ def find_verse_references(content_dir: str | Path, name: str) -> list[str]:
     root = Path(content_dir)
     if not root.is_dir() or not name.strip():
         return []
+    # Match a whole asset name so a search for Shelf_01 skips Shelf_010.
     pattern = re.compile(rf"\b{re.escape(name)}\b")
     hits: list[str] = []
     for f in root.rglob("*.verse"):
