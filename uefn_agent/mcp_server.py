@@ -85,17 +85,14 @@ def uefn_wait_for_idle(max_wait_seconds: float = 600) -> dict:
 
 @mcp.tool()
 def uefn_execute_python(code: str) -> dict:
-    """Run arbitrary Python inside the UEFN editor (escape hatch).
+    """Run Python in the editor. Keep gameplay logic in Verse.
 
-    Pre-populated globals: `unreal`, `actor_sub` (EditorActorSubsystem),
-    `asset_sub` (EditorAssetSubsystem), `level_sub` (LevelEditorSubsystem).
-    Assign to `result` to return a value (must be JSON-serializable).
+    The listener provides unreal, actor_sub (EditorActorSubsystem), asset_sub
+    (EditorAssetSubsystem) and level_sub (LevelEditorSubsystem). Assign a
+    JSON-serializable value to result. Summarize large results in the editor.
 
-    RULES (violations have crashed the editor):
-    - ONE heavy op (asset duplicate/save/compile) per call - each Blueprint
-      save/compile takes 3-8s and stacking them blows the command timeout.
-    - Summarize large data in-editor; never return full actor/asset dumps.
-    - Python is editor-time only; gameplay logic must stay in Verse.
+    Limit each call to one heavy operation. Duplicating, saving or compiling
+    several assets in one request can exceed the client timeout.
     """
     return _py(code)
 
@@ -148,13 +145,10 @@ def duplicate_level_actor(
     offset_y: float = 0,
     offset_z: float = 0,
 ) -> dict:
-    """Duplicate an existing level actor (clone-don't-create).
+    """Copy a level actor along with its instance components.
 
-    This is THE way to place props programmatically: duplication carries
-    instance-added components that fresh spawns lack - critically
-    VerseTagMarkupComponent, so the clone stays taggable. duplicate_actor is
-    fast (~0.1s, no per-op save); save the level once at the end with
-    save_dirty_packages.
+    Start with a tagged prop to keep VerseTagMarkupComponent on each copy.
+    Save the level once after the batch with save_dirty_packages.
     """
     _finite(offset_x=offset_x, offset_y=offset_y, offset_z=offset_z)
     code = f"""
@@ -319,24 +313,15 @@ def clone_and_patch_asset(
     dest_path: str,
     string_swaps: dict[str, str],
 ) -> dict:
-    """Author a new binary asset by cloning a working template and
-    byte-patching name references - the ONLY reliable programmatic write path
-    for Scene Graph entity prefabs in UEFN 41.10 (creation APIs silently
-    no-op there).
+    """Clone a saved template, replace its asset references and reload the copy.
 
-    Steps performed: duplicate_asset(template → dest) + save (fixes internal
-    GUIDs), then patch every ASCII occurrence of each old→new string in the
-    saved .uasset on disk, then reload the package (Blueprint recompiles; a
-    'failed to find replacement object' warning on reload is expected and
-    harmless).
+    Use a new destination and set UEFN_CONTENT_DIR. Each pair needs two
+    nonempty ASCII names of equal length. Numeric suffixes must start with
+    zero (item_099 works, item_100 fails). Avoid overlapping search keys.
 
-    HARD CONSTRAINTS (validated before running):
-    - old and new strings must be the SAME byte length;
-    - new names must not end in a digit run without a leading zero
-      ('first_100' is unsafe, 'first_099'/'first0100' are safe) - FName
-      digit-splitting otherwise drops components silently on load.
-
-    Requires UEFN_CONTENT_DIR.
+    Check occurrences_patched and warnings even if created is true. A zero
+    count means the source name was absent. If a write fails after the copy
+    was saved, orphaned_asset identifies the unpatched copy.
     """
     warnings: list[str] = []
     for old, new in string_swaps.items():
@@ -372,6 +357,7 @@ result = {{"duplicated": True}}
     _py(code)
 
     swaps = {o.encode("ascii"): n.encode("ascii") for o, n in string_swaps.items()}
+    # Apply swaps in one pass so a replacement cannot become the next search key.
     rx = re.compile(b"|".join(re.escape(o) for o in swaps))
     patched: dict[str, int] = {}
     for attempt in range(3):
