@@ -1,16 +1,8 @@
-"""HTTP client for the in-editor UEFN listener.
+"""Send JSON commands to the UEFN listener on localhost (ports 8765–8770).
 
-The listener (uefn_listener.py) runs inside the UEFN editor's embedded Python
-and serves on 127.0.0.1:8765-8770. All unreal.* work is marshaled onto the
-editor main thread by the listener; this client just speaks its JSON protocol.
-
-Hard-won operational rules baked in:
-- Commands KEEP EXECUTING server-side after a client timeout. Never blind-retry
-  a mutating command; wait for the queue to drain and re-inventory instead.
-- Keep individual commands small (a few seconds of editor work). Batches of
-  heavy ops (save/compile per item) must be split across commands, not looped
-  inside one giant command.
-"""
+A timed-out command may still finish in the editor. Wait for the queue to
+drain and check what changed before retrying. Split large batches into
+small commands so a single save or compile can finish within the timeout."""
 
 from __future__ import annotations
 
