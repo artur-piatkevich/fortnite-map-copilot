@@ -1,40 +1,33 @@
 ---
 name: build-tagged-bays
-description: Place large tagged prop layouts (shelf bays, zones, spawn grids) from a plan table - duplicate a tagged seed actor, retag each clone, save once.
+description: Build a layout from a CSV and check the placed props against the tags used in Verse.
 ---
 
-# Tagged layout construction
+# Placing tagged shelves, zones and spawn points
 
-Use when the game's Verse code defines a spatial contract (tag names on
-marker props whose transforms encode gameplay geometry) and the user wants
-the layout built in the level.
+A shelf marker tells Verse where a bay starts and how much space it occupies. A correct tag on a rotated marker can still put the products on the wrong side of the shelf.
 
-## Step 1 - extract the contract from the Verse code
+## Placement plan
 
-Read the game code for: required tag names, what the marker's box means
-(which axis is length/depth/height, where the reference face is), counts per
-zone, and any mandatory singleton props. Write the full placement plan to a
-CSV (label, tag, x, y, z, yaw, sx, sy, sz) and review totals against the
-contract BEFORE placing.
+Read the Verse code for the tag names, the reference face and the axes used for length, depth and height. Count the markers in each zone and check which props should appear only once. Record one row per prop using this CSV header.
 
-## Step 2 - seed actor
+```csv
+label,tag,x,y,z,yaw,sx,sy,sz
+```
 
-Fresh spawns lack `VerseTagMarkupComponent`, so a taggable seed must exist:
-ask the user to place ONE prop of the desired type and add any Verse tag to
-it in the Details panel. All placements clone from it.
+Check the totals against the game code before making level changes.
 
-## Step 3 - build
+## First placement
 
-For each plan row: `duplicate_level_actor` from the seed (cheap, ~0.1s),
-`set_actor_transform` to the planned pose, `set_actor_verse_tags` with the
-row's tag (empty list for untagged visuals). Tag classes exist only after a
-Verse build - verify one tag loads before the batch.
+Ask the developer to place a prop of the right type and add a Verse tag in Details. A new prop can lack `VerseTagMarkupComponent`. Duplicating the tagged instance preserves the component.
 
-`save_dirty_packages` ONCE at the end, not per actor.
+1. Build Verse so the tag classes exist. Confirm the first tag loads.
+2. Use `duplicate_level_actor` to copy the seed, then `set_actor_transform` to apply the row’s position, yaw and scale.
+3. Pass the planned tag to `set_actor_verse_tags`. Use an empty list for an untagged visual.
+4. Check the first placement with the developer, including the reference face. Apply the remaining rows and call `save_dirty_packages` once at the end.
 
-## Step 4 - verify
+## Compare the level with the plan
 
-Census pass: list actors, group by tag, compare counts per tag against the
-plan. Report the diff table to the user, and render a floor-plan artifact
-(top-down SVG/HTML from the CSV) so they can eyeball the layout before
-walking it in-editor.
+Run `list_level_actors(label_filter="Bay_", with_tags=True)` for a shelf layout. The filter matches a substring regardless of case. For a strict prefix, also check the start of each returned label. Exclude the seed unless the CSV includes it.
+
+Group by tag and report planned count, actual count and difference. Report unreadable tags separately. Render the CSV as a top-down SVG or HTML plan for review before the in-editor walkthrough.
