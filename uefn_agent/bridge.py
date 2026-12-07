@@ -93,6 +93,7 @@ class UefnBridge:
                 json={"command": name, "params": params or {}},
                 timeout=self.timeout,
             )
+        # The editor may still finish a queued command. Retrying here could duplicate a change.
         except requests.Timeout as e:
             raise BridgeError(
                 f"Command '{name}' timed out client-side after {self.timeout}s. "
