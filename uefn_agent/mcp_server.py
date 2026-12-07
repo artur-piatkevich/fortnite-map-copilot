@@ -1,24 +1,10 @@
-"""MCP server exposing UEFN editor automation as typed tools.
+"""Expose UEFN operations over MCP. Run uefn-agent-mcp to use stdio.
 
-Wraps the in-editor Python listener (see bridge.py) and packages the recipes
-proven on a real UEFN 41.10 project: clone-and-patch prefab authoring,
-programmatic Verse tags, texture export for vision identification, digest
-search, and safe asset renames.
-
-Configuration (environment variables):
-  UEFN_CONTENT_DIR     on-disk Content folder of the UEFN project
-                       (e.g. C:\\...\\MyProject\\Content) - required for
-                       byte-patch and Verse-reference tools.
-  UEFN_PROJECT_MOUNT   the project's content mount, e.g. /MyProject (first
-                       segment of package paths) - used for Verse tag paths.
-  UEFN_DIGEST_DIR      the project's VerseProject folder holding
-                       Fortnite.digest.verse etc. (e.g.
-                       %LOCALAPPDATA%\\UnrealEditorFortnite\\Saved\\VerseProject\\MyProject)
-  UEFN_LISTENER_PORT   listener port (default: scan 8765-8770)
-  UEFN_BRIDGE_TIMEOUT  per-command HTTP timeout seconds (default 170)
-
-Run standalone:  uefn-agent-mcp   (stdio transport)
-"""
+UEFN_CONTENT_DIR points to Content for asset patches and Verse searches.
+UEFN_PROJECT_MOUNT supplies the package prefix for tags, such as /MyProject.
+UEFN_DIGEST_DIR holds the generated Verse API files.
+Set UEFN_LISTENER_PORT to skip scanning ports 8765–8770 or
+UEFN_BRIDGE_TIMEOUT to change the 170-second client timeout."""
 
 from __future__ import annotations
 
