@@ -6,33 +6,13 @@ This Python copilot connects Claude to Unreal Editor for Fortnite (UEFN). For ex
 
 The editor connection uses [KirChuvakov’s uefn-mcp-server](https://github.com/KirChuvakov/uefn-mcp-server) under the [MIT license](LICENSE). See the [listener notes](uefn_agent/listener/README.md) for the files involved and the timeout change.
 
-## Architecture
+## How a request reaches the editor
 
-```
-┌─────────────────────┐   stdio (MCP)   ┌──────────────────────┐   HTTP :8765   ┌──────────────────┐
-│ Agent harness       │ ◄─────────────► │ MCP server           │ ◄────────────► │ UEFN editor      │
-│ (Claude Agent SDK)  │                 │ (typed recipe tools  │                │ Python listener  │
-│ cli.py              │                 │  + safety validators)│                │ (uefn_listener.py│
-└─────────────────────┘                 └──────────────────────┘                │  in Content/     │
-                                                                                │  Python/)        │
-                                                                                └──────────────────┘
-```
+For a shelf tag check, [the CLI](uefn_agent/cli.py) starts a Claude Agent SDK session and loads the project notes. [The MCP server](uefn_agent/mcp_server.py) exposes `list_level_actors`. [The bridge](uefn_agent/bridge.py) sends the request over local HTTP to the [listener](uefn_agent/listener/uefn_listener.py), which reads the level on the editor’s main thread.
 
-Three layers:
+For changes to assets, [the validators](uefn_agent/safety.py) check mesh names and patch lengths. The rename tool also searches Verse for references to the old name. The CLI blocks direct text edits to editor-owned binaries.
 
-1. **In-editor listener** (`uefn_listener.py`, runs inside UEFN's embedded
-   Python) - executes editor operations on the main thread. Auto-starts with
-   the project via `init_unreal.py`.
-2. **MCP server** (`uefn_agent/mcp_server.py`) - exposes typed tools with
-   safety validation baked in (equal-length byte patches, FName digit-split
-   guard, Verse-reference pre-flight on renames, crash-safe pacing rules).
-   Usable from ANY MCP client: this repo's harness, Claude Code, or Claude
-   Desktop.
-3. **Agent harness** (`uefn_agent/cli.py`, Claude Agent SDK) - the full agent
-   loop with the UEFN knowledge base in its system prompt, file tools for
-   Verse editing, and permission gates (the arbitrary-code escape hatch
-   requires per-call approval; text-tool writes to editor-owned binaries are
-   blocked by a hook).
+You can also connect an MCP client such as Claude Code or Claude Desktop directly to the server. The CLI’s prompt and permission hooks apply only when you use the CLI.
 
 ## Setup
 
@@ -61,8 +41,7 @@ uefn-agent --project "C:\path\to\MyUefnProject" "census all Verse tags on Bay_ a
 uefn-agent --project "C:\path\to\MyUefnProject"
 ```
 
-When the agent needs the arbitrary-code escape hatch, it prints the exact
-editor code and waits for your y/n - the typed tools run without prompts.
+By default, the CLI shows the Python code and asks for approval before running `uefn_execute_python`. The listed editor tools run without an extra prompt.
 
 All flags:
 
@@ -111,15 +90,17 @@ uefn_agent.mcp_server`):
 | `save_dirty_packages` / `unload_packages` | batch-end save; file-handle release |
 | `search_digest` | grep the build's authoritative Verse API digests |
 | `check_verse_references` | grep .verse files before renames |
-| `uefn_execute_python` | escape hatch (never auto-approved) |
+| `uefn_execute_python` | run Python in the editor with CLI approval by default |
 
-## Knowledge base
+## Editor notes and examples
 
-`uefn_agent/knowledge/uefn-gotchas.md` and `uefn_agent/skills/*/SKILL.md`
-hold the operational rules the agent runs under (crash-safe pacing, FName digit-split, texture
-identification before trusting numbering, clone-and-patch, tagged-layout
-construction). They're inlined into the system prompt - edit them to tune
-agent behavior.
+The CLI reads [the UEFN 41.10 notes](uefn_agent/knowledge/uefn-gotchas.md) and the following workflows into its system prompt at startup. Changes to those files affect the next session.
+
+- [Place tagged props](uefn_agent/skills/build-tagged-bays/SKILL.md) and compare the level with a CSV plan.
+- [Clone a prefab](uefn_agent/skills/clone-patch-prefab/SKILL.md) and check how many mesh references changed.
+- [Replace a mesh pack](uefn_agent/skills/swap-mesh-pack/SKILL.md) while keeping the original materials.
+
+These bundled files load even when project settings are off. The optional `--use-project-settings` flag also lets Claude read the target project’s settings and instructions. Only enable it for a trusted project because its permission rules can affect approval prompts.
 
 ## Known limitations
 
