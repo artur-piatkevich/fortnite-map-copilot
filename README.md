@@ -1,63 +1,70 @@
-# fortnite-map-copilot
+# Fortnite Map Copilot
 
-One of my Fortnite projects was a store with 87 shelf bays and 128 products. Every product needed the right mesh, and the props needed tags so my Verse code could find them. The copilot can check those tags in one request.
+This Python tool connects Claude to Unreal Editor for Fortnite (UEFN). It can write Verse, inspect a level and edit props. On a store map with 87 shelf bays and 128 products, for example, one request can list the Verse tags on every shelf.
 
-This Python copilot connects Claude to Unreal Editor for Fortnite (UEFN). For example, I can ask it to list the tags on every shelf whose name starts with `Bay_`. It can also duplicate props, update tags and check which Verse files refer to an asset before a rename. The package and command are both called `uefn-agent`.
+## Quick start
 
-The editor connection uses [KirChuvakov’s uefn-mcp-server](https://github.com/KirChuvakov/uefn-mcp-server) under the [MIT license](LICENSE). See the [listener notes](uefn_agent/listener/README.md) for the files involved and the timeout change.
+Use Python 3.10+ and a UEFN project with Python Editor Scripting available (UEFN 40.00+). The CLI uses an existing Claude Code login or an `ANTHROPIC_API_KEY`.
 
-## How a request reaches the editor
-
-For a shelf tag check, [the CLI](uefn_agent/cli.py) starts a Claude Agent SDK session and loads the bundled workflows. [The MCP server](uefn_agent/mcp_server.py) exposes `list_level_actors`. [The bridge](uefn_agent/bridge.py) sends the request over local HTTP to the [listener](uefn_agent/listener/uefn_listener.py), which reads the level on the editor’s main thread.
-
-For changes to assets, [the validators](uefn_agent/safety.py) check mesh names and patch lengths. The rename tool also searches Verse for references to the old name. The CLI blocks direct text edits to editor-owned binaries.
-
-You can also connect an MCP client such as Claude Code or Claude Desktop directly to the server. The CLI’s prompt and permission hooks apply only when you use the CLI.
-
-## Setup
-
-Requirements: Python 3.10+, an open UEFN project with **Python Editor
-Scripting enabled** (Project Settings; UEFN 40.00+), and an `ANTHROPIC_API_KEY`
-(or an existing Claude Code login).
+From the repository root, set the path to the folder containing `Content` and install the listener once per project.
 
 ```powershell
-pip install -e .
-
-# one-time per UEFN project: install the in-editor listener, then follow
-# the printed steps (enable Python Editor Scripting, reopen the project)
-uefn-agent --project "C:\path\to\MyUefnProject" --install-listener
+$project = "C:\path\to\MyUefnProject"
+python -m pip install -e .
+uefn-agent --project "$project" --install-listener
 ```
 
-If `uefn-agent` isn't found, your Python `Scripts` folder isn't on PATH  - 
-either add it or use `python -m uefn_agent.cli` instead of `uefn-agent`.
-
-## Run
+Enable **Python Editor Scripting** in Project Settings, reopen the project and check the [listener’s startup message](uefn_agent/listener/README.md). In the same PowerShell window, try a read-only request.
 
 ```powershell
-# one-shot
-uefn-agent --project "C:\path\to\MyUefnProject" "census all Verse tags on Bay_ actors"
-
-# interactive
-uefn-agent --project "C:\path\to\MyUefnProject"
+uefn-agent --project "$project" "List the Verse tags on actors whose labels start with Bay_"
 ```
 
-By default, the CLI shows the Python code and asks for approval before running `uefn_execute_python`. The listed editor tools run without an extra prompt.
+Omit the quoted request for an interactive session. If PowerShell can’t find `uefn-agent`, use `python -m uefn_agent.cli` in its place.
 
-All flags:
+## Commands and permissions
 
-| Flag | Meaning |
+The [CLI](uefn_agent/cli.py) starts the [MCP server](uefn_agent/mcp_server.py). The [bridge](uefn_agent/bridge.py) sends requests over local HTTP to the listener, which runs editor operations on the main thread.
+
+The CLI allows the editor tools below to run without a prompt, including changes to assets. The exception is `uefn_execute_python`, which asks for approval by default. The CLI blocks direct text edits to editor-owned binaries.
+
+| Flag | Purpose |
 |---|---|
-| `--project PATH` | UEFN project root - the folder containing `Content/` (required) |
-| `--mount /Name` | Verse content mount (default: `/<project folder name>`) |
-| `--digest-dir PATH` | digest folder (default: auto-detect under `%LOCALAPPDATA%\UnrealEditorFortnite`) |
-| `--model NAME` | model override (default: Claude Code's default) |
-| `--max-turns N` | cap agent turns per prompt |
-| `--install-listener` | copy the in-editor listener into the project, print setup steps, exit |
-| `--use-project-settings` | opt-in: load the target project's `.claude` settings/CLAUDE.md (imports its permission allowlists - trusted projects only) |
+| `--project PATH` | Required project root containing `Content` |
+| `--install-listener` | Copy the listener into the project and exit |
+| `--mount /Name` | Override the content mount, which defaults to the project folder name prefixed by `/` |
+| `--digest-dir PATH` | Override digest discovery under `%LOCALAPPDATA%\UnrealEditorFortnite` |
+| `--model NAME` | Override the default model |
+| `--max-turns N` | Limit turns per request |
+| `--use-project-settings` | Load `.claude` settings and `CLAUDE.md` from a trusted project. Its permission rules can change approval prompts. |
 
-Or register just the MCP server with Claude Code / Claude Desktop (the
-installed `uefn-agent-mcp` script is equivalent to `python -m
-uefn_agent.mcp_server`):
+## Editor tools
+
+| Task | Tools |
+|---|---|
+| Check the connection or wait for queued work | `uefn_status`, `uefn_wait_for_idle` |
+| Find and copy props | `list_level_actors`, `duplicate_level_actor` |
+| Move, rotate, scale or tag props | `set_actor_transform`, `set_actor_verse_tags` |
+| Find assets and check references before a rename | `list_assets`, `check_verse_references`, `rename_asset` |
+| Copy a prefab with [validated](uefn_agent/safety.py) name replacements | `clone_and_patch_asset` |
+| Export a texture for inspection | `export_texture_png` |
+| Save changes or release file handles | `save_dirty_packages`, `unload_packages` |
+| Look up a Verse API in the installed build | `search_digest` |
+| Run Python inside the editor | `uefn_execute_python` |
+
+## Workflows and limits
+
+The CLI loads these workflows at startup, even with project settings disabled.
+
+- [Place tagged props](uefn_agent/skills/build-tagged-bays/SKILL.md) and compare the level with a CSV plan.
+- [Clone a prefab](uefn_agent/skills/clone-patch-prefab/SKILL.md) and check how many mesh references changed.
+- [Replace a mesh pack](uefn_agent/skills/swap-mesh-pack/SKILL.md) while keeping the original materials.
+
+Build Verse in UEFN with Ctrl+Shift+B and start playtests manually. Prefab patching was tested on 41.10 and needs checking after editor updates. Allow roughly 7–16 seconds per prefab and run one heavy operation per call.
+
+## Connect another MCP client
+
+Use `uefn-agent-mcp` or the equivalent configuration below. Replace the example paths and mount with your own. A direct MCP connection uses the client’s permissions and skips the CLI’s prompt and hooks.
 
 ```json
 {
@@ -75,43 +82,6 @@ uefn_agent.mcp_server`):
 }
 ```
 
-## Tools
+## Credit and license
 
-| Tool | What it does |
-|---|---|
-| `uefn_status` / `uefn_wait_for_idle` | listener health; queue-drain after timeouts |
-| `list_level_actors` | inventory actors (label/class/location) |
-| `duplicate_level_actor` | clone-don't-create prop placement (keeps taggability) |
-| `set_actor_transform` | move/rotate/scale by label |
-| `set_actor_verse_tags` | rewrite Verse gameplay tags on a prop |
-| `list_assets` / `rename_asset` | asset inventory; rename with Verse-reference pre-flight |
-| `clone_and_patch_asset` | prefab authoring via template clone + validated byte patch |
-| `export_texture_png` | export textures for vision-based identification |
-| `save_dirty_packages` / `unload_packages` | batch-end save; file-handle release |
-| `search_digest` | grep the build's authoritative Verse API digests |
-| `check_verse_references` | grep .verse files before renames |
-| `uefn_execute_python` | run Python in the editor with CLI approval by default |
-
-## Editor workflows
-
-The CLI loads these three workflows into its system prompt at startup. Changes take effect in the next session.
-
-- [Place tagged props](uefn_agent/skills/build-tagged-bays/SKILL.md) and compare the level with a CSV plan.
-- [Clone a prefab](uefn_agent/skills/clone-patch-prefab/SKILL.md) and check how many mesh references changed.
-- [Replace a mesh pack](uefn_agent/skills/swap-mesh-pack/SKILL.md) while keeping the original materials.
-
-These bundled files load even when project settings are off. The optional `--use-project-settings` flag also lets Claude read the target project’s settings and instructions. Only enable it for a trusted project because its permission rules can affect approval prompts.
-
-## Known limitations
-
-- Editor-time only: no programmatic Verse build or play-test trigger exists;
-  the human builds (Ctrl+Shift+B) and reports errors.
-- Prefab authoring relies on the byte-patch recipe validated on 41.10; new
-  UEFN releases may fix (or change) the underlying APIs - re-verify per
-  release.
-- One heavy asset op per call by design; expect ~7-16s per prefab
-  (Blueprint compile dominates).
-
-## License
-
-MIT, see [LICENSE](LICENSE).
+The listener and part of its startup code come from [KirChuvakov’s uefn-mcp-server](https://github.com/KirChuvakov/uefn-mcp-server). See the [listener notes](uefn_agent/listener/README.md) for the timeout change and [LICENSE](LICENSE) for both MIT copyright notices.
