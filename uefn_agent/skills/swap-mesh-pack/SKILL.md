@@ -1,44 +1,28 @@
 ---
 name: swap-mesh-pack
-description: Replace an imported mesh pack with a re-imported/fixed pack - texture-vision identification first (numbering never matches), then material carry-over and entity re-pointing.
+description: Match reimported meshes by texture, preserve their materials and update the prefab and Verse references.
 ---
 
-# Mesh pack replacement
+# Replacing a mesh pack
 
-Use when the user re-imports a fixed/updated version of a mesh pack and
-entities must move to the new meshes.
+A reimport can change the order of the meshes. Two different products can also share a material name. Match each product by the label on its diffuse texture before changing the project.
 
-## Step 1 - identify every new mesh by its texture (mandatory)
+## Review the matches
 
-Import order is NEVER stable and material names repeat across packs. For each
-new mesh: `export_texture_png` its diffuse texture, then READ the exported
-PNGs (vision) and match each label to the product catalog. Build an explicit
-old↔new mesh mapping table and show it to the user before mutating anything.
+Export each new diffuse texture with `export_texture_png` and read the label in the PNG. Show the developer a table with the product, old mesh, new mesh and material to keep. Resolve missing or ambiguous matches before making any edits. Verify one complete example together before processing the rest.
 
-## Step 2 - carry the old pack's materials over
+## Preserve the material
 
-For each pair, apply the OLD mesh's material to the NEW mesh (slot names are
-material names, so downstream Verse identify/tint chains keep working):
-set the new mesh's slot-0 `material_interface` to the old material, remap all
-sections to slot 0, truncate `static_materials` to one slot, save.
+For each single-material product, assign the old material to the new mesh’s slot 0 using `material_interface`. Point all sections to slot 0, reduce `static_materials` to that slot and save. The Verse identification and tint logic relies on these material names.
 
-## Step 3 - re-point entities
+Keep the old Materials and Textures folders. The replacement meshes can still reference both.
 
-Swap each entity prefab's mesh reference old→new. If old and new names are
-equal length and digit-safe, byte-patch in place (`clone_and_patch_asset`
-semantics on the existing prefab file: unload → patch → reload). Otherwise
-re-clone from a hand-wired template that already references a new-pack mesh.
+## Update the prefabs
 
-## Step 4 - extend Verse chains
+For an existing prefab, a direct reference swap requires equal-length ASCII names with safe numeric suffixes. Unload, patch and reload only through an approved asset workflow. The bundled `clone_and_patch_asset` tool creates a copy and needs a new destination. Never use the existing prefab as its own destination.
 
-Generate/extend the pack's MeshIdentify + GhostTint (or equivalent) `.verse`
-chains for the new mesh classes, ask the user to build Verse, and fix any
-compile errors they report.
+If the names are incompatible, start from a working template wired to a new-pack mesh. Check the replacement names against that template before cloning. If the request specifies new assets, ask before substituting a geometry swap at the old path.
 
-## Do NOT
+## Check the game code
 
-- Do not substitute an in-place geometry transplant when the user asked for
-  the new meshes to be used - equivalent end states are not equivalent
-  requests. Ask first.
-- Do not delete the old pack's Materials/Textures folders - live meshes
-  typically still use them.
+Extend `MeshIdentify` and `GhostTint` or their project equivalents for the new mesh classes. Ask the developer to build Verse, fix any reported errors and check that the sample product still displays the expected material and tint.
