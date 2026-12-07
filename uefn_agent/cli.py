@@ -1,9 +1,7 @@
-"""Run the Claude Agent SDK with the project's UEFN tools and instructions.
+"""Run a UEFN request or start an interactive Claude Agent SDK session.
 
-Pass --project with a prompt for one request, or omit the prompt to work
-interactively. The CLI starts the MCP server over stdio and loads the
-knowledge and skill files. Editor Python requests require confirmation.
-The file hook blocks text edits to editor-owned binary assets."""
+The CLI starts the MCP server over stdio and loads the bundled workflows.
+Project settings are opt-in because they can change tool permissions."""
 
 from __future__ import annotations
 
