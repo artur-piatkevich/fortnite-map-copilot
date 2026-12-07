@@ -1,19 +1,9 @@
-"""uefn-agent CLI - a Claude Agent SDK harness specialized for UEFN.
+"""Run the Claude Agent SDK with the project's UEFN tools and instructions.
 
-Usage:
-  uefn-agent --project "C:\\path\\to\\MyUefnProject" "wire all product meshes to entities"
-  uefn-agent --project ...            (no prompt = interactive REPL)
-
-The harness:
-- registers the UEFN MCP server (uefn_agent.mcp_server) over stdio, pointed
-  at the project's Content dir / digests via env;
-- builds a system prompt from knowledge/*.md + skills/*/SKILL.md (the
-  hard-won UEFN recipes);
-- auto-approves only the TYPED, validated uefn tools; the arbitrary-code
-  escape hatch (uefn_execute_python) always requires per-call approval, and
-  a PreToolUse hook blocks text-tool writes to editor-owned binary files;
-- runs on the user's ANTHROPIC_API_KEY (or an existing Claude Code login).
-"""
+Pass --project with a prompt for one request, or omit the prompt to work
+interactively. The CLI starts the MCP server over stdio and loads the
+knowledge and skill files. Editor Python requests require confirmation.
+The file hook blocks text edits to editor-owned binary assets."""
 
 from __future__ import annotations
 
