@@ -8,7 +8,7 @@ The editor connection uses [KirChuvakov’s uefn-mcp-server](https://github.com/
 
 ## How a request reaches the editor
 
-For a shelf tag check, [the CLI](uefn_agent/cli.py) starts a Claude Agent SDK session and loads the project notes. [The MCP server](uefn_agent/mcp_server.py) exposes `list_level_actors`. [The bridge](uefn_agent/bridge.py) sends the request over local HTTP to the [listener](uefn_agent/listener/uefn_listener.py), which reads the level on the editor’s main thread.
+For a shelf tag check, [the CLI](uefn_agent/cli.py) starts a Claude Agent SDK session and loads the bundled workflows. [The MCP server](uefn_agent/mcp_server.py) exposes `list_level_actors`. [The bridge](uefn_agent/bridge.py) sends the request over local HTTP to the [listener](uefn_agent/listener/uefn_listener.py), which reads the level on the editor’s main thread.
 
 For changes to assets, [the validators](uefn_agent/safety.py) check mesh names and patch lengths. The rename tool also searches Verse for references to the old name. The CLI blocks direct text edits to editor-owned binaries.
 
@@ -92,9 +92,9 @@ uefn_agent.mcp_server`):
 | `check_verse_references` | grep .verse files before renames |
 | `uefn_execute_python` | run Python in the editor with CLI approval by default |
 
-## Editor notes and examples
+## Editor workflows
 
-The CLI reads [the UEFN 41.10 notes](uefn_agent/knowledge/uefn-gotchas.md) and the following workflows into its system prompt at startup. Changes to those files affect the next session.
+The CLI loads these three workflows into its system prompt at startup. Changes take effect in the next session.
 
 - [Place tagged props](uefn_agent/skills/build-tagged-bays/SKILL.md) and compare the level with a CSV plan.
 - [Clone a prefab](uefn_agent/skills/clone-patch-prefab/SKILL.md) and check how many mesh references changed.
